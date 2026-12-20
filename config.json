@@ -5,7 +5,7 @@
   "dry_run_wallet": 2000,
   "trading_mode": "spot",
   "timeframe": "5m",
-  "max_open_trades": 6,
+  "max_open_trades": 12,
   "stake_currency": "USDT",
   "stake_amount": "unlimited",
   "tradable_balance_ratio": 0.99,
