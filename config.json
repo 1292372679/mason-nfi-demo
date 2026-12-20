@@ -1,1 +1,25 @@
-{"bot_name":"NFI-X8-spot-demo","initial_state":"running","dry_run":true,"dry_run_wallet":1500,"trading_mode":"spot","timeframe":"5m","max_open_trades":6,"stake_currency":"USDT","stake_amount":"unlimited","tradable_balance_ratio":0.99,"entry_pricing":{"price_side":"same","use_order_book":true,"order_book_top":1},"exit_pricing":{"price_side":"same","use_order_book":true,"order_book_top":1},"exchange":{"name":"binance","key":"","secret":"","pair_whitelist":["BTC/USDT","ETH/USDT","SOL/USDT","BNB/USDT","XRP/USDT","DOGE/USDT","ADA/USDT","LINK/USDT","AVAX/USDT","DOT/USDT","LTC/USDT","BCH/USDT","AAVE/USDT","NEAR/USDT","INJ/USDT","ETC/USDT","OP/USDT","ARB/USDT","FIL/USDT","ATOM/USDT"],"pair_blacklist":[".*UP/USDT",".*DOWN/USDT",".*BULL/USDT",".*BEAR/USDT"]},"pairlists":[{"method":"StaticPairList"}],"telegram":{"enabled":false,"token":"","chat_id":""},"force_entry_enable":false,"internals":{"process_throttle_secs":5}}
+{
+  "bot_name": "NFI-X8-spot-demo",
+  "initial_state": "running",
+  "dry_run": true,
+  "dry_run_wallet": 2000,
+  "trading_mode": "spot",
+  "timeframe": "5m",
+  "max_open_trades": 6,
+  "stake_currency": "USDT",
+  "stake_amount": "unlimited",
+  "tradable_balance_ratio": 0.99,
+  "entry_pricing": {"price_side": "same", "use_order_book": true, "order_book_top": 1},
+  "exit_pricing": {"price_side": "same", "use_order_book": true, "order_book_top": 1},
+  "exchange": {
+    "name": "binance",
+    "key": "",
+    "secret": "",
+    "pair_whitelist": [],
+    "pair_blacklist": [".*UP/USDT", ".*DOWN/USDT", ".*BULL/USDT", ".*BEAR/USDT", "USDC/USDT", "FDUSD/USDT", "TUSD/USDT", "DAI/USDT", "USDP/USDT", "EUR/USDT", "GBP/USDT", "AEUR/USDT", "XUSD/USDT", "USD1/USDT", "BFUSD/USDT"]
+  },
+  "pairlists": [{"method": "VolumePairList", "number_assets": 60, "sort_key": "quoteVolume", "min_value": 0, "refresh_period": 1800}],
+  "telegram": {"enabled": false, "token": "", "chat_id": ""},
+  "force_entry_enable": false,
+  "internals": {"process_throttle_secs": 5}
+}
