@@ -152,7 +152,7 @@ def status_server():
                 body=json.dumps(STATUS).encode(); self.send_response(200)
             else:
                 body=b'{"error":"not found"}'; self.send_response(404)
-            self.send_header("Content-Type","application/json"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+            self.send_header("Content-Type","application/json"); self.send_header("Access-Control-Allow-Origin","*"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
         def log_message(self, *a): pass
     port=int(os.environ.get("PORT","8080"))
     ThreadingHTTPServer(("0.0.0.0",port), H).serve_forever()
@@ -216,8 +216,13 @@ def main():
                         log("OPEN",sym,act,"lev",lev,"margin",margin,"@",price,"tp",tp,"sl",sl,dec.get("reason"))
             save(s)
             bal = balance(); eq_now=round(equity(s,m),2)
+            details=[]
+            for sym,p in s["positions"].items():
+                price=m[sym]["price"]; upnl=p["dir"]*(price/p["entry"]-1)*p["notional"]
+                details.append({"coin":sym,"dir":p["dir"],"side":"long" if p["dir"]>0 else "short","entry":p["entry"],"mark":price,"lev":p["lev"],"margin":round(p["margin"],2),"notional":round(p["notional"],2),"tp":p["tp"],"sl":p["sl"],"upnl":round(upnl,2),"upnl_pct":round(upnl/p["margin"]*100,2) if p["margin"] else 0,"confidence":p.get("confidence"),"regime":p.get("regime"),"open_reason":p.get("open_reason"),"opened_at":p.get("ts")})
             STATUS.update(last_cycle_at=datetime.now(timezone.utc).isoformat(), equity=eq_now,
-                          positions=list(s["positions"]), halted=s["halted"], error=None, cash=round(s["cash"],2))
+                          positions=list(s["positions"]), position_details=details, recent_closed=s["trades"][-10:],
+                          regime=REGIME, halted=s["halted"], error=None, cash=round(s["cash"],2))
             log("equity",eq_now,"positions",list(s["positions"]),"halted",s["halted"],"deepseek_balance",bal)
         except Exception as e:
             STATUS["error"]=repr(e); log("error",repr(e))
