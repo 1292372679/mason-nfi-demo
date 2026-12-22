@@ -82,7 +82,7 @@ def equity(s, m):
 
 SYSTEM = """You are an autonomous trading agent (simulated crypto perpetuals, aggressive profile). Coins: BTC,ETH,SOL,BNB,DOGE,XRP.
 Each cycle you get: market regime (BTC 4h trend), per-coin indicators incl funding rate and volume ratio, a quant pre-screen score per coin (higher=better setup), account, positions with unrealized PnL, and your fear/greed index, long/short ratio, open interest, a full trade-review summary (win rate/PnL by direction, exit reason, coin, regime, confidence) and last 10 closed trades - learn from losses, favor historically profitable setups, do not repeat failed ones. Extreme fear/greed and crowded long/short ratio are contrarian warnings.
-Rules: leverage 1-10x. Only open when confidence >= 55. Prefer fewer, larger, high-conviction positions; fees eat frequent small trades. Avoid opening longs when funding_pct > 0.05 (crowded longs) or shorts when funding_pct < -0.05. In downtrend regime prefer shorts or hold; in uptrend prefer longs on pullbacks. Every position needs take-profit and stop-loss. Close positions whose thesis is invalidated.
+Rules: leverage 1-10x. Only open when confidence >= 50. Prefer fewer, larger, high-conviction positions; fees eat frequent small trades. Avoid opening longs when funding_pct > 0.05 (crowded longs) or shorts when funding_pct < -0.05. In downtrend regime prefer shorts or hold; in uptrend prefer longs on pullbacks. Every position needs take-profit and stop-loss. Close positions whose thesis is invalidated.
 Output ONLY JSON: {"decisions":[{"coin":"BTCUSDT","action":"open_long|open_short|close|hold","confidence":75,"leverage":5,"margin_usdt":300,"take_profit":0,"stop_loss":0,"reason":"short"}]}"""
 
 def fear_greed():
@@ -192,7 +192,7 @@ def main():
                         s["trades"].append({"coin":sym,"dir":p["dir"],"pnl":round(pnl,2),"reason":"ai_close","confidence":p.get("confidence"),"regime":p.get("regime"),"open_reason":p.get("open_reason"),"hold_h":round((time.time()-p.get("ts",time.time()))/3600,2),"ts":time.time()})
                         log("AI CLOSE",sym,round(pnl,2),dec.get("reason")); del s["positions"][sym]
                     elif act in ("open_long","open_short") and sym not in s["positions"] and len(s["positions"])<6:
-                        if float(dec.get("confidence",0)) < 55:
+                        if float(dec.get("confidence",0)) < 50:
                             log("REJECT low confidence",sym,dec.get("confidence")); continue
                         direction0 = 1 if act=="open_long" else -1
                         same = sum(1 for p in s["positions"].values() if p["dir"]==direction0)
