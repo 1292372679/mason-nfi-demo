@@ -26,7 +26,11 @@ DAILY_DIR = os.environ.get("DAILY_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8080"))
 STALE_SEC = float(os.environ.get("STALE_SEC", "10"))
 WS_HOST = "fstream.binance.com"
-WS_PATH = "/stream?streams=ethusdt@aggTrade/ethusdt@depth5@100ms/ethusdt@markPrice@1s"
+# Binance USD-M WS is routed since 2026-04-23: legacy /stream only pushes
+# /public streams (depth), aggTrade/markPrice silently never arrive there.
+# Market streams must go via /market, depth via /public (two connections).
+WS_MARKET_PATH = "/market/stream?streams=ethusdt@aggTrade/ethusdt@markPrice@1s"
+WS_PUBLIC_PATH = "/public/stream?streams=ethusdt@depth5@100ms"
 REST_PRICE = "https://fapi.binance.com/fapi/v1/ticker/price?symbol=ETHUSDT"
 REST_PREMIUM = "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=ETHUSDT"
 REST_DEPTH = "https://fapi.binance.com/fapi/v1/depth?symbol=ETHUSDT&limit=5"
@@ -46,6 +50,7 @@ market = {
     "price": None, "mark_price": None, "best_bid": None, "best_ask": None,
     "funding_rate": None, "next_funding_time": None,
     "last_tick_at": None, "source": None, "ws_connected": False,
+    "ws_public_connected": False,
     "ticks": 0, "error": None,
 }
 runtime = {"running": False, "started_at": None, "last_cycle_at": None,
@@ -154,7 +159,11 @@ class WSClient:
             pass
 
 
+_last_save_at = 0.0
+
+
 def on_tick(price, source):
+    global _last_save_at
     with lock:
         market.update(price=price, last_tick_at=time.time(), source=source)
         market["ticks"] += 1
@@ -162,29 +171,35 @@ def on_tick(price, source):
             engine.mark_day(datetime.now(timezone.utc).strftime("%Y-%m-%d"))
             before = len(engine.events)
             engine.process_price(price)
+            filled = False
             for ev in engine.events[before:]:
                 if ev["event"] in ("ENTRY_FILL", "EXIT_FILL"):
+                    filled = True
                     print(f"[fill] PAPER SIMULATED {ev['event']} {ev.get('side')} "
                           f"qty={ev.get('quantity')} price={ev.get('price', ev.get('exit'))}",
                           flush=True)
             # Stale market: pause new opening orders.
             if not runtime["stale_paused"]:
                 engine.generate_window(price)
-            save_all()
+            # aggTrade ticks arrive many times/sec; persist on fills and at
+            # most every 5s otherwise (state write per tick saturates I/O).
+            if filled or time.time() - _last_save_at >= 5:
+                save_all()
+                _last_save_at = time.time()
         runtime.update(last_cycle_at=now_iso())
         runtime["cycles"] += 1
 
 
-def ws_loop():
+def ws_loop(path, label, conn_key):
     backoff = 2
     while True:
-        ws = WSClient(WS_HOST, WS_PATH)
+        ws = WSClient(WS_HOST, path)
         try:
             ws.connect()
-            market["ws_connected"] = True
+            market[conn_key] = True
             market["error"] = None
             backoff = 2
-            print("[market] Binance WS connected (aggTrade/depth5/markPrice)", flush=True)
+            print(f"[market] Binance WS {label} connected ({path})", flush=True)
             while True:
                 msg = json.loads(ws.recv_message())
                 stream, data = msg.get("stream", ""), msg.get("data", {})
@@ -200,9 +215,9 @@ def ws_loop():
                         market["funding_rate"] = float(data["r"])
                         market["next_funding_time"] = int(data["T"])
         except Exception as e:
-            market["ws_connected"] = False
-            market["error"] = f"WS {type(e).__name__}: {e}"
-            print(f"[market] WS disconnected: {e}; reconnect in {backoff}s "
+            market[conn_key] = False
+            market["error"] = f"WS {label} {type(e).__name__}: {e}"
+            print(f"[market] WS {label} disconnected: {e}; reconnect in {backoff}s "
                   f"(REST fallback active)", flush=True)
             ws.close()
             time.sleep(backoff)
@@ -228,7 +243,11 @@ def rest_loop():
                           flush=True)
                     save_all()
                 meta["pending_funding"] = {"rate": rate, "funding_time": next_ft}
-            if not market["ws_connected"]:
+            # Fallback by tick age, not the ws_connected flag: a connected
+            # socket can still be silent (e.g. wrong WS route), and that
+            # must not block REST ticks and trip the stale pause.
+            last = market["last_tick_at"]
+            if last is None or time.time() - last > 5:
                 price = rest_price()
                 bid, ask = rest_depth()
                 with lock:
@@ -237,7 +256,7 @@ def rest_loop():
         except Exception as e:
             market["error"] = f"REST {type(e).__name__}: {e}"
             print(f"[market] REST error: {e}", flush=True)
-        time.sleep(3 if not market["ws_connected"] else 30)
+        time.sleep(3)
 
 
 def watchdog_loop():
@@ -442,7 +461,10 @@ if __name__ == "__main__":
     init_engine()
     runtime["running"] = True
     runtime["started_at"] = now_iso()
-    threading.Thread(target=ws_loop, daemon=True).start()
+    threading.Thread(target=ws_loop, args=(WS_MARKET_PATH, "market", "ws_connected"),
+                     daemon=True).start()
+    threading.Thread(target=ws_loop, args=(WS_PUBLIC_PATH, "public", "ws_public_connected"),
+                     daemon=True).start()
     threading.Thread(target=rest_loop, daemon=True).start()
     threading.Thread(target=watchdog_loop, daemon=True).start()
     print(f"[init] listening on :{PORT}", flush=True)
